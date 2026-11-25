@@ -31,4 +31,5 @@ export * from "./TreeNodeType.js";
 export * from "./Utils.js";
 export * from "./Color.js";
 export * from "./Quantity.js";
+export * from "./AnnotationSet.js";
 

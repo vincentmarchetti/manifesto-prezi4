@@ -24,7 +24,8 @@ import {    TranslateTransform,
             JSONLDResource,
             IResource,
             ResourceOps,
-            Quantity } from "./internal.js";
+            Quantity,
+            AnnotationSet } from "./internal.js";
 
 
 JSONLDResource.ctors = {
