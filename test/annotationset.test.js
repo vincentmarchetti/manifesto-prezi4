@@ -23,5 +23,35 @@ describe('AnnotationSet', function(){
         expect(annotationset).to.have.lengthOf(8); 
     });
     
+    it('targetChainIncludes for Scene', function() {
+        const sceneId="https://example.org/iiif/scene1";
+        const res = annotationset.targetChainIncludes(sceneId);                
+        expect(res).to.have.lengthOf(8); 
+    });
+    
+    it('targetChainIncludes for commenting Annotation', function() {
+        const annoId="https://example.org/iiif/3d/anno5";
+        const res = annotationset.targetChainIncludes(annoId);                
+        expect(res).to.have.lengthOf(1); 
+    });
+
+    it('analyzes activating annotations', function(){
+    
+        const res = manifesto.cac_triples(annotationset);
+        expect(res).to.have.lengthOf(2);
+        
+        const activated_cameras = manifesto.cac_cameras(res);
+        expect(activated_cameras).to.have.lengthOf(2);
+        
+        const cameras = annotationset   .filterByMotivation("painting")
+                                        .filterByCamera();
+                                        
+        expect(cameras).to.have.lengthOf(2);
+        
+        const free_cameras = cameras.excluding(activated_cameras);
+        expect(free_cameras).to.have.lengthOf(0);
+
+    });
+    
 });
 

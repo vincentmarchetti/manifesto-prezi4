@@ -3,6 +3,8 @@ import {AnnotationPage} from "./AnnotationPage.js";
 import {Manifest} from "./Manifest.js";
 import {Scene} from "./Scene.js";
 import {Canvas} from "./Canvas.js";
+import {JSONLDResource} from "./JSONLDResource.js";
+import {SpecificResource} from "./SpecificResource.js";
 
 type Container = Scene | Canvas;
 /*
@@ -36,6 +38,16 @@ export class AnnotationSet {
         return Object.values(this.store).length;
     };
     
+    get getFirst():Annotation{
+        if (this.length < 1)
+            throw new Error(`AnnotationSet:getFirst: instance is empty`);
+        return Object.values(this.store)[0];
+    }
+    
+    public toArray():Annotation[]{
+        return Object.values(this.store);
+    }
+    
     public containsById(id:string):boolean{
         return this.store[id] != null;
     };
@@ -46,6 +58,118 @@ export class AnnotationSet {
             throw new Error(`AnnotationSet: invalid getById for ${id}`);
         return val;
     };
+    
+    public excluding(subtrahend:AnnotationSet):AnnotationSet{
+        return new AnnotationSet(
+            Object.values(this.store).filter( ((anno:Annotation):boolean => {
+                return !this.containsById(anno.ResourceId);
+            })
+        ));
+    };
+    
+    public filterByMotivation(motivation:string):AnnotationSet{
+        return new AnnotationSet(
+            Object.values(this.store).filter( (anno:Annotation):boolean => {
+                return anno.Motivation.includes(motivation);
+            })
+        );
+    }
+    
+    public filterByCamera():AnnotationSet{
+        return new AnnotationSet(
+            Object.values(this.store).filter( (anno:Annotation):boolean => {
+                return (AnnotationSet.unwrapSpecificResource(anno.Body) as any).isCamera;
+            })
+        );
+    }
+    
+    /*
+    Developer note: Following is an example of using the rest operator ...
+    in a function declaration.
+    
+    Code that calls this function do so with a comma-separated sequence of
+    arguments, which are gathered up into an array
+    */
+    static intersection(...sets:AnnotationSet[]):AnnotationSet{
+        if (sets.length == 0)
+            return new AnnotationSet( [] as Annotation[]);
+        else if (sets.length == 1)
+            return sets[0];
+        else{
+            return new AnnotationSet(
+                Object.values(sets[0].store).filter( (anno:Annotation):boolean => {
+                    for (var i=1; i< sets.length; ++i)
+                        if (!sets[i].containsById(anno.ResourceId)) 
+                            return false;
+                    return true;
+                })
+            )
+        }
+    }
+    
+    
+    private static unwrapSpecificResource( resource:JSONLDResource, depthLimit:number = 32):JSONLDResource{
+        if (depthLimit <= 0)
+            throw new Error(`AnnotationSet.unwrapSpecificResource : exceed depthLimit`);
+
+        if ((resource as any).isSpecificResource)
+            return AnnotationSet.unwrapSpecificResource((resource as SpecificResource).Source,
+                    depthLimit-1);
+        else
+            return resource;
+    }
+    
+    private targetChainTest(resource:JSONLDResource, id:string, depthLimit:number=32):boolean{
+        if (depthLimit <= 0)
+            throw new Error(`AnnotationSet.targetChainTest : exceed depthLimit`);
+            
+        const unw = AnnotationSet.unwrapSpecificResource(resource);
+        if (unw.ResourceId == id)
+            return true;
+        else if ((unw as any).isAnnotation){
+            if (this.containsById(unw.ResourceId))
+                return this.targetChainTest(this.getById(unw.ResourceId).Target, id, depthLimit-1);
+            else
+                return false;
+        }
+        else 
+            return false;
+    }
+    
+    private bodyChainTest(resource:JSONLDResource, id:string, depthLimit:number=32):boolean{
+        if (depthLimit <= 0)
+            throw new Error(`AnnotationSet.bodyChainTest : exceed depthLimit`);
+            
+        const unw = AnnotationSet.unwrapSpecificResource(resource);
+        if (unw.ResourceId == id)
+            return true;
+        else if ((unw as any).isAnnotation){
+            if (this.containsById(unw.ResourceId))
+                return this.targetChainTest(this.getById(unw.ResourceId).Body, id, depthLimit-1);
+            else
+                return false;
+        }
+        else 
+            return false;
+    }
+
+    public targetChainIncludes(id:string):AnnotationSet {
+        const accum:Annotation[] = Object.values(this.store).filter(
+            ((anno:Annotation):boolean => {
+                return this.targetChainTest(anno.Target,id);
+            })
+        );
+        return new AnnotationSet(accum);
+    }
+    
+    public bodyChainIncludes(id:string):AnnotationSet {
+        const accum:Annotation[] = Object.values(this.store).filter(
+            ((anno:Annotation):boolean => {
+                return this.bodyChainTest(anno.Body,id);
+            })
+        );
+        return new AnnotationSet(accum);
+    }
     
     static loadFromManifest(manifest:Manifest):AnnotationSet{
         const pages: AnnotationPage[] = ( () => {
@@ -71,4 +195,42 @@ export class AnnotationSet {
         console.log(`annotations: ${annotations.length}`);
         return new AnnotationSet( annotations);        
     };
+};
+
+export type CACTriple = {
+    camera     : Annotation,
+    activating : Annotation,
+    commenting : Annotation
+};
+
+export function cac_triples(annotationset:AnnotationSet):CACTriple[]{
+    const cameras = annotationset   .filterByMotivation("painting")
+                                    .filterByCamera();
+
+    const activatings = annotationset.filterByMotivation("activating");
+    const commentings = annotationset.filterByMotivation("commenting");
+    
+    return cameras.toArray().reduce((accum:CACTriple[], camera:Annotation):CACTriple[] => {
+            return commentings.toArray().reduce( (accum:CACTriple[], comment:Annotation):CACTriple[] => {
+                return activatings .targetChainIncludes(comment.ResourceId)
+                            .bodyChainIncludes(camera.ResourceId)
+                            .toArray()
+                            .reduce( (accum:CACTriple[], activ:Annotation):CACTriple[] => {
+                                return  [...accum, 
+                                            {
+                                                "activating" : activ,
+                                                "commenting" : comment,
+                                                "camera"     : camera
+                                            }
+                                        ];
+                            }, accum);                                
+            }, accum);  
+        },[] as CACTriple[]);
 }
+
+export function cac_cameras( triples:CACTriple[]):AnnotationSet {
+    return new AnnotationSet(
+        triples.map( (triple:CACTriple):Annotation => triple.camera)
+    );
+}
+
