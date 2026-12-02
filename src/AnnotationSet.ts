@@ -5,6 +5,8 @@ import {Scene} from "./Scene.js";
 import {Canvas} from "./Canvas.js";
 import {JSONLDResource} from "./JSONLDResource.js";
 import {SpecificResource} from "./SpecificResource.js";
+import {ITransform, TranslateTransform} from "./Transform.js";
+import {PointSelector} from "./PointSelector.js";
 
 type Container = Scene | Canvas;
 /*
@@ -234,3 +236,87 @@ export function cac_cameras( triples:CACTriple[]):AnnotationSet {
     );
 }
 
+
+/*
+Developer note: THe following types and expansions has no intrinsic analysis,
+it just gathers the tedium of testing for the existence of a SpecificResource wrapper
+and dealing with PointSelectors for geometry, in one place
+*/
+
+export type BodyTargetExpansion = {
+    specifier : SpecificResource | null,
+    source    : JSONLDResource,
+    transforms: ITransform[]
+}
+
+export type AnnotationExpansion = {
+    body : BodyTargetExpansion,
+    target : BodyTargetExpansion,
+    annotation : Annotation
+}
+
+function convert_PointSelector_to_ITransform(ps: PointSelector): ITransform {
+    const pd_data = {
+        type: "TranslateTransform"
+    };
+    ["x","y","z"].forEach( (c:string, index:number) => {
+        pd_data[c] = ps.Components[index];
+    });
+    return (new TranslateTransform(pd_data)) as ITransform;
+}
+
+/*
+TODO: 20261202
+insert a port and replacement for SceneRender.translation_from_lookat( lookAt:manifesto.JSONLDResource) : Translation
+here
+*/
+
+/*
+developer reminder 20261202
+This code may be confusing until you remember that the property named
+Transform in SpecificResource class is typed as manifesto.Transform[]
+*/
+export function expand_annotation(anno:Annotation): AnnotationExpansion {
+    
+    
+    const extract_transforms =  (resource:JSONLDResource ):ITransform[] => {
+        if ((resource as any).isSpecificResource){
+            if ((resource as any).Selector?.isPointSelector){
+                return [ convert_PointSelector_to_ITransform(
+                    (resource as any).Selector as PointSelector
+                )] as ITransform[];
+            }
+            else
+                return (resource as SpecificResource).Transform;                 
+        }
+        return ([] as ITransform[]);
+    };
+    
+    const extract_source =  (resource:JSONLDResource ):JSONLDResource => {
+        if ((resource as any).isSpecificResource)
+            return (resource as SpecificResource).Source;
+        else
+            return resource;
+    };
+    
+    const extract_specifier = ( resource:JSONLDResource ):SpecificResource | null => {
+        if ((resource as any).isSpecificResource)
+            return resource as SpecificResource;
+        else
+            return null;
+    }
+
+    return {
+        body : {
+            source : extract_source(anno.Body),
+            transforms : extract_transforms( anno.Body),
+            specifier : extract_specifier(anno.Body)
+            },
+        target : {
+            source : extract_source(anno.Target),
+            transforms : extract_transforms( anno.Target),
+            specifier : extract_specifier(anno.Target)
+            },
+        annotation : anno        
+    }
+}

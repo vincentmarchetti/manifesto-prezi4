@@ -53,5 +53,21 @@ describe('AnnotationSet', function(){
 
     });
     
+    it('expand a painting annotation', function(){
+        const anno = annotationset.getById("https://example.org/iiif/3d/anno6");
+        const expans = manifesto.expand_annotation( anno );
+        expect(expans).to.exist;
+        
+        expect(expans.body.transforms).to.have.lengthOf(1);
+        expect(expans.body.source.ResourceType).to.equal("PerspectiveCamera");
+        
+        expect(expans.target.transforms).to.have.lengthOf(1);
+        expect(expans.target.transforms[0].ResourceType).to.equal("TranslateTransform");
+        expect(expans.target.transforms[0].Components[0]).to.equal(-0.25);
+        expect(expans.target.transforms[0].Components[1]).to.equal(0.0);  
+        expect(expans.target.transforms[0].Components[2]).to.equal(-0.5);    
+        expect(expans.target.source.ResourceType).to.equal("Scene");
+    });
+    
 });
 
