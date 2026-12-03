@@ -58,6 +58,8 @@ abstract class SimpleLightBase extends LightBase{
     }
 }
 
+export type Light = SimpleLightBase;
+
 abstract class AimedLightBase extends SimpleLightBase {
     constructor(jsonld: IResource) {
         super(jsonld);
