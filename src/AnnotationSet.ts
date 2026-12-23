@@ -85,6 +85,24 @@ export class AnnotationSet {
         );
     }
     
+    public filterByModel():AnnotationSet{
+        return new AnnotationSet(
+            Object.values(this.store).filter( (anno:Annotation):boolean => {
+                return (AnnotationSet.unwrapSpecificResource(anno.Body) as any).isModel;
+            })
+        );
+    }
+    
+    public filterByLight():AnnotationSet{
+        return new AnnotationSet(
+            Object.values(this.store).filter( (anno:Annotation):boolean => {
+                return (AnnotationSet.unwrapSpecificResource(anno.Body) as any).isLight;
+            })
+        );
+    }
+
+
+    
     /*
     Developer note: Following is an example of using the rest operator ...
     in a function declaration.
