@@ -29,10 +29,8 @@ export class AnnotationSet {
     private store:Object = new Object();
     
     constructor( annotations:Annotation[]){
-        console.log(`in constructor : annotations: ${annotations.length}`);
         annotations.forEach( (anno:Annotation) => {
             this.store[anno.ResourceId] = anno;
-            //Object.defineProperty(this.store, anno.ResourceId, { value: anno });
         });
     };
     
@@ -205,14 +203,12 @@ export class AnnotationSet {
             });           
             return accum;            
         })();
-        console.log(`pages: ${pages.length}`);
         const annotations = pages.reduce( 
             ((accum:Annotation[], page:AnnotationPage) => {
                 accum.push( ...page.Items );
                 return accum;
                 }), [] as Annotation[]
         );
-        console.log(`annotations: ${annotations.length}`);
         return new AnnotationSet( annotations);        
     };
 };
